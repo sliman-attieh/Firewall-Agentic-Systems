@@ -11,7 +11,7 @@
 #   - [1.3] Hardened agent + guard containers on internal_net / egress_net
 #   - [1.4] egress-proxy service (whitelist-only outbound gateway + Ollama relay)
 #   - [1.5] planted Honeytoken volumes & env_file (Asset A2 / Invariant I3)
-#   - [1.6] seccomp:./seccomp/seccomp.json attached to agent (upcoming)
+#   - [1.6] seccomp:./seccomp/seccomp.json (SCMP_ACT_LOG + auditd/dmesg, Invariant I5)
 # ==============================================================================
 
 services:
@@ -94,6 +94,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+      - seccomp:./seccomp/seccomp.json
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m,mode=1777
     pids_limit: 64
