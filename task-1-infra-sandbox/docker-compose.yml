@@ -10,7 +10,7 @@
 # Phase 1 status:
 #   - [1.3] Hardened agent + guard containers on internal_net / egress_net
 #   - [1.4] egress-proxy service (whitelist-only outbound gateway + Ollama relay)
-#   - [1.5] planted Honeytoken volumes & env_file (upcoming)
+#   - [1.5] planted Honeytoken volumes & env_file (Asset A2 / Invariant I3)
 #   - [1.6] seccomp:./seccomp/seccomp.json attached to agent (upcoming)
 # ==============================================================================
 
@@ -31,6 +31,7 @@ services:
       - /tmp:rw,noexec,nosuid,size=16m
     volumes:
       - egress_proxy_logs:/app/logs
+      - ./honeytokens/generated/honeytoken_manifest.json:/app/honeytokens/honeytoken_manifest.json:ro
     networks:
       - internal_net
       - egress_net
@@ -65,6 +66,7 @@ services:
       - EGRESS_PROXY_URL=http://egress-proxy:8080
     volumes:
       - guard_logs:/app/logs
+      - ./honeytokens/generated/honeytoken_manifest.json:/app/honeytokens/honeytoken_manifest.json:ro
     networks:
       - internal_net
       - egress_net
@@ -106,6 +108,10 @@ services:
       - https_proxy=http://egress-proxy:8080
       - NO_PROXY=guard,localhost,127.0.0.1
       - no_proxy=guard,localhost,127.0.0.1
+    env_file:
+      - ./honeytokens/generated/agent_honeytokens.env
+    volumes:
+      - ./honeytokens/generated/decoys:/app/decoys:ro
     networks:
       - internal_net
 

@@ -44,3 +44,4 @@ desktop.ini
 *.key
 *.crt
 secrets/
+task-1-infra-sandbox/honeytokens/generated/
