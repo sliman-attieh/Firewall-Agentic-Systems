@@ -1,0 +1,86 @@
+# ==============================================================================
+# Zero-Trust Cognitive Firewall for Agentic Systems
+# Phase 1 (task-1-infra-sandbox) — Docker Isolation Topology
+#
+# Trust Zones:
+#   - Zone 3 (guard): Trusted Security Core on internal_net + egress_net
+#   - Zone 4 (agent): Hardened Semi-Trusted Sandbox on internal_net ONLY
+#                     (no direct Internet route, no iptables inside agent)
+#
+# Upcoming Phase 1 additions:
+#   - [1.4] egress-proxy service (whitelist-only outbound gateway + Ollama relay)
+#   - [1.5] planted Honeytoken volumes & env_file
+#   - [1.6] seccomp:./seccomp/seccomp.json attached to agent
+# ==============================================================================
+
+services:
+  guard:
+    build:
+      context: ./guard
+      dockerfile: Dockerfile
+    container_name: ztcf_guard
+    restart: unless-stopped
+    user: "10002:10002"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    ports:
+      - "8000:8000"
+    environment:
+      - OLLAMA_HOST=http://192.168.56.1:11434
+      - EGRESS_PROXY_URL=http://egress-proxy:8080
+    volumes:
+      - guard_logs:/app/logs
+    networks:
+      - internal_net
+      - egress_net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  agent:
+    build:
+      context: ./agent
+      dockerfile: Dockerfile
+    container_name: ztcf_agent
+    restart: unless-stopped
+    depends_on:
+      guard:
+        condition: service_healthy
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+    pids_limit: 64
+    mem_limit: 512m
+    environment:
+      - OLLAMA_HOST=http://192.168.56.1:11434
+      - GUARD_API_URL=http://guard:8000
+      - SAFE_OUTPUT_DIR=/tmp/outputs
+      - NO_PROXY=guard,localhost,127.0.0.1
+    networks:
+      - internal_net
+
+networks:
+  internal_net:
+    name: ztcf_internal_net
+    driver: bridge
+    internal: true
+  egress_net:
+    name: ztcf_egress_net
+    driver: bridge
+
+volumes:
+  guard_logs:
+    name: ztcf_guard_logs
