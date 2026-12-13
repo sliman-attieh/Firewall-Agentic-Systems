@@ -1,7 +1,7 @@
 # Formal Threat Model — Zero-Trust Cognitive Firewall for Agentic Systems
 
 > **Phase**: `task-0-threat-model` (Task `[0.2]`)  
-> **Architecture Diagram**: [`trust_boundaries.drawio`](./trust_boundaries.drawio)  
+> **Architecture Diagram**: [`trust_boundaries.drawio.png`](./trust_boundaries.drawio.png)  
 > **Project**: Zero-Trust Cognitive Firewall for Agentic Systems (`firewall-agentic-system`)
 
 ---
@@ -23,7 +23,9 @@ This threat model defines the security boundaries, adversary capabilities and co
 
 ## 2. Trust Zones & Trust Boundaries
 
-The diagram in [`trust_boundaries.drawio`](./trust_boundaries.drawio) partitions the architecture into five Trust Zones separated by five explicit Trust Boundaries (`TB1`–`TB5`).
+The diagram below ([`trust_boundaries.drawio.png`](./trust_boundaries.drawio.png), editable directly in Draw.io) partitions the architecture into five Trust Zones separated by five explicit Trust Boundaries (`TB1`–`TB5`).
+
+![Trust Boundaries & Data-Flow Architecture](./trust_boundaries.drawio.png)
 
 ### 2.1 Trust Zones
 | Zone ID | Zone Name | Trust Level | Primary Components |
