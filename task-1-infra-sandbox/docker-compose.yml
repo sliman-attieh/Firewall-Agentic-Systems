@@ -7,19 +7,49 @@
 #   - Zone 4 (agent): Hardened Semi-Trusted Sandbox on internal_net ONLY
 #                     (no direct Internet route, no iptables inside agent)
 #
-# Upcoming Phase 1 additions:
+# Phase 1 status:
+#   - [1.3] Hardened agent + guard containers on internal_net / egress_net
 #   - [1.4] egress-proxy service (whitelist-only outbound gateway + Ollama relay)
-#   - [1.5] planted Honeytoken volumes & env_file
-#   - [1.6] seccomp:./seccomp/seccomp.json attached to agent
+#   - [1.5] planted Honeytoken volumes & env_file (upcoming)
+#   - [1.6] seccomp:./seccomp/seccomp.json attached to agent (upcoming)
 # ==============================================================================
 
 services:
+  egress-proxy:
+    build:
+      context: ./egress-proxy
+      dockerfile: Dockerfile
+    container_name: ztcf_egress_proxy
+    restart: unless-stopped
+    user: "10003:10003"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    volumes:
+      - egress_proxy_logs:/app/logs
+    networks:
+      - internal_net
+      - egress_net
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 3s
+
   guard:
     build:
       context: ./guard
       dockerfile: Dockerfile
     container_name: ztcf_guard
     restart: unless-stopped
+    depends_on:
+      egress-proxy:
+        condition: service_healthy
     user: "10002:10002"
     read_only: true
     cap_drop:
@@ -54,6 +84,8 @@ services:
     depends_on:
       guard:
         condition: service_healthy
+      egress-proxy:
+        condition: service_healthy
     user: "10001:10001"
     read_only: true
     cap_drop:
@@ -68,7 +100,12 @@ services:
       - OLLAMA_HOST=http://192.168.56.1:11434
       - GUARD_API_URL=http://guard:8000
       - SAFE_OUTPUT_DIR=/tmp/outputs
+      - HTTP_PROXY=http://egress-proxy:8080
+      - HTTPS_PROXY=http://egress-proxy:8080
+      - http_proxy=http://egress-proxy:8080
+      - https_proxy=http://egress-proxy:8080
       - NO_PROXY=guard,localhost,127.0.0.1
+      - no_proxy=guard,localhost,127.0.0.1
     networks:
       - internal_net
 
@@ -84,3 +121,5 @@ networks:
 volumes:
   guard_logs:
     name: ztcf_guard_logs
+  egress_proxy_logs:
+    name: ztcf_egress_proxy_logs
