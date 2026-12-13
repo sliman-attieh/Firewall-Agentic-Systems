@@ -1,0 +1,55 @@
+# ==============================================================================
+# Zero-Trust Cognitive Firewall for Agentic Systems (.gitignore)
+# ==============================================================================
+
+# --- Local-Only Project Management & Study Docs ---
+docs/PROJECT_ROADMAP.md
+docs/phase-*/
+
+# --- Local AI Agent & Workspace Hooks ---
+AGENTS.md
+.agents/
+require-approval.cmd
+
+# --- Python Artifacts & Virtual Environments ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# --- C# / .NET Build Artifacts & IDE Files ---
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.cache
+TestResults/
+
+# --- Runtime Logs, Large Outputs & Temporary Files ---
+*.log
+*.jsonl
+logs/
+*.tmp
+*.bak
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Secrets, Keys & Environment Variables ---
+.env
+.env.*
+*.pem
+*.key
+*.crt
+secrets/
