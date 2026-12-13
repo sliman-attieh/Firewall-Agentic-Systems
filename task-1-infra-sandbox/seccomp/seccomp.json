@@ -1,0 +1,65 @@
+{
+  "defaultAction": "SCMP_ACT_ALLOW",
+  "architectures": [
+    "SCMP_ARCH_X86_64",
+    "SCMP_ARCH_X86",
+    "SCMP_ARCH_X32"
+  ],
+  "syscalls": [
+    {
+      "names": [
+        "execve",
+        "execveat",
+        "socket",
+        "connect",
+        "bind",
+        "listen",
+        "accept",
+        "accept4",
+        "chmod",
+        "fchmod",
+        "fchmodat",
+        "chown",
+        "fchown",
+        "fchownat",
+        "unlink",
+        "unlinkat",
+        "kill",
+        "tgkill"
+      ],
+      "action": "SCMP_ACT_LOG",
+      "args": [],
+      "comment": "Log high-risk process execution, socket/port opening, and destructive syscalls natively via kernel auditd/dmesg without strace latency overhead (Invariant I5, Threat T7)"
+    },
+    {
+      "names": [
+        "ptrace",
+        "process_vm_readv",
+        "process_vm_writev",
+        "mount",
+        "umount2",
+        "pivot_root",
+        "chroot",
+        "unshare",
+        "setns",
+        "bpf",
+        "perf_event_open",
+        "reboot",
+        "kexec_load",
+        "kexec_file_load",
+        "init_module",
+        "finit_module",
+        "delete_module",
+        "keyctl",
+        "add_key",
+        "request_key",
+        "swapon",
+        "swapoff"
+      ],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [],
+      "comment": "Deny container-escape, kernel-module, namespace manipulation, and ptrace syscalls (EPERM)"
+    }
+  ]
+}

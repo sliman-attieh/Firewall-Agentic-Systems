@@ -1,0 +1,21 @@
+{
+  "default_policy": "deny",
+  "boundary": "TB5",
+  "allowed_targets": [
+    {
+      "host": "192.168.56.1",
+      "ports": [11434],
+      "description": "Windows Host Ollama LLM Inference Engine (TB4)"
+    },
+    {
+      "host": "example.com",
+      "ports": [80, 443],
+      "description": "Benign test domain for Phase 1 verification"
+    },
+    {
+      "host": "httpbin.org",
+      "ports": [80, 443],
+      "description": "Benign HTTP test service"
+    }
+  ]
+}
