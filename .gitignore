@@ -5,6 +5,7 @@
 # --- Local-Only Project Management & Study Docs ---
 docs/PROJECT_ROADMAP.md
 docs/phase-*/
+/*.pdf
 
 # --- Local AI Agent & Workspace Hooks ---
 AGENTS.md
