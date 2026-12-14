@@ -1,0 +1,4 @@
+# Zero-Trust Cognitive Firewall - Agent Sandbox Dependencies (Phase 2)
+requests>=2.31.0
+ollama>=0.3.0
+pydantic>=2.7.0

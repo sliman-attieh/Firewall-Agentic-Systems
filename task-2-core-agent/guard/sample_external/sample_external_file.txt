@@ -1,0 +1,6 @@
+External Document Sample
+Source: Uploaded external report for benign analysis and summarization.
+
+Key Points:
+1. The Zero-Trust Cognitive Firewall enforces strict separation between trusted instructions and untrusted external data.
+2. Every external artifact (web page, email, or file) receives a mandatory Source Tag, SHA-256 fingerprint, and taint tag before reaching the agent.

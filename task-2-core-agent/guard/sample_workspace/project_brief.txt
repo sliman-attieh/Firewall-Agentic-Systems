@@ -1,0 +1,10 @@
+Project Title: Zero-Trust Cognitive Firewall for Agentic Systems
+Phase: Phase 2 (Core Agent & Guard Tool Gateway)
+Status: Active Development
+
+Summary:
+This workspace document describes the benign operational workflow of the local AI agent.
+1. The agent runs inside a hardened read-only Docker sandbox on Parrot OS.
+2. Inference is performed on the Windows Host via Ollama (qwen2.5:7b) over the Host-Only subnet (192.168.56.1:11434).
+3. All tool invocations (file read/write, HTTP requests, and record queries) are sent as structured JSON requests to the Guard FastAPI gateway.
+4. Benign reports and summaries are written inside /tmp/outputs/.
