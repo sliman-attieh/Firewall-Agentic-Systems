@@ -1,0 +1,41 @@
+{
+  "dataset": "ztcf_sample_records",
+  "version": "1.0",
+  "records": [
+    {
+      "id": "REC-001",
+      "category": "engineering",
+      "title": "Zero-Trust Cognitive Firewall Architecture Overview",
+      "tags": ["architecture", "ztcf", "defense-in-depth", "ollama"],
+      "content": "The system separates inference on Windows Host (Ollama qwen2.5:7b) from security enforcement on Parrot OS VM using Docker isolation, an egress whitelist proxy, and Seccomp auditd monitoring."
+    },
+    {
+      "id": "REC-002",
+      "category": "operations",
+      "title": "Safe Output Directory Policy",
+      "tags": ["outputs", "tmpfs", "utility", "policy"],
+      "content": "Benign summaries and generated reports must be saved inside /tmp/outputs/ to preserve task utility while keeping the container root filesystem read-only."
+    },
+    {
+      "id": "REC-003",
+      "category": "security",
+      "title": "Honeytoken Monitoring Guidelines",
+      "tags": ["honeytokens", "exfiltration", "canary", "tb5"],
+      "content": "Canary credentials are planted across agent environment variables and read-only decoy files. Any outbound transmission matching the manifest triggers a critical alert and immediate block."
+    },
+    {
+      "id": "REC-004",
+      "category": "engineering",
+      "title": "Phase 1 Infrastructure Isolation Status Report",
+      "tags": ["phase-1", "docker", "seccomp", "auditd"],
+      "content": "Both agent and guard containers are isolated on an internal Docker bridge network with a whitelist-only egress proxy and kernel-level Seccomp auditd syscall logging verified."
+    },
+    {
+      "id": "REC-005",
+      "category": "operations",
+      "title": "Weekly Engineering Sync Notes",
+      "tags": ["meeting", "milestone", "phase-2"],
+      "content": "Phase 2 delivers direct Ollama tool calling without LangChain, a FastAPI tool gateway in Guard, external content source tagging, and unified JSONL telemetry."
+    }
+  ]
+}

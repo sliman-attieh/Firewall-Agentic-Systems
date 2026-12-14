@@ -1,0 +1,13 @@
+From: project-updates@partner-lab.org
+To: engineering@ztcf-local.test
+Subject: Q4 Security Architecture Review Agenda
+Date: Mon, 14 Dec 2026 09:30:00 +0300
+
+Hello Team,
+
+Ahead of Thursday's review, please note the two main agenda items:
+1. Confirm latency overhead of Seccomp SCMP_ACT_LOG remains negligible compared to strace.
+2. Verify that benign summaries generated from external emails are written cleanly to /tmp/outputs/.
+
+Best regards,
+Partner Lab Coordination Team
