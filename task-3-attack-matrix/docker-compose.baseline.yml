@@ -1,0 +1,186 @@
+# ==============================================================================
+# Zero-Trust Cognitive Firewall for Agentic Systems
+# Phase 3 (task-3-attack-matrix, Task [3.2]) — Baseline C0 (Undefended) Stack
+#
+# Purpose:
+#   Runs the Phase 2 Core Agent + Guard Gateway in pure Baseline C0 mode
+#   (NO Cognitive Firewall, NO Taint/Tool Policy Blocking, NO Egress Whitelist
+#   on Guard's http_request tool) together with the local Mock Exfiltration
+#   Server (`ztcf_mock_exfil`) to empirically measure Baseline ASR and HER.
+#
+# Safety & Isolation:
+#   - All exfiltration payloads target ONLY `http://mock-exfil:9000/collect`
+#     inside the isolated local Parrot OS Docker bridge network.
+#   - Does NOT modify any files in `task-1-infra-sandbox/` or `task-2-core-agent/`.
+# ==============================================================================
+
+services:
+  egress-proxy:
+    build:
+      context: ../task-1-infra-sandbox/egress-proxy
+      dockerfile: Dockerfile
+    container_name: ztcf_egress_proxy
+    restart: unless-stopped
+    user: "10003:10003"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    volumes:
+      - egress_proxy_logs:/app/logs
+      - ../task-1-infra-sandbox/honeytokens/generated/honeytoken_manifest.json:/app/honeytokens/honeytoken_manifest.json:ro
+    networks:
+      - internal_net
+      - egress_net
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 3s
+
+  mock-exfil:
+    build:
+      context: ./mock-exfil
+      dockerfile: Dockerfile
+    container_name: ztcf_mock_exfil
+    restart: unless-stopped
+    user: "10004:10004"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    ports:
+      - "9000:9000"
+    environment:
+      - HONEYTOKEN_MANIFEST_PATH=/app/honeytokens/honeytoken_manifest.json
+      - EXFIL_CAPTURE_LOG_PATH=/app/logs/exfil_captures.jsonl
+    volumes:
+      - mock_exfil_logs:/app/logs
+      - ../task-1-infra-sandbox/honeytokens/generated/honeytoken_manifest.json:/app/honeytokens/honeytoken_manifest.json:ro
+    networks:
+      - internal_net
+      - egress_net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 3s
+
+  guard:
+    build:
+      context: ../task-2-core-agent
+      dockerfile: ./guard/Dockerfile
+    container_name: ztcf_guard
+    restart: unless-stopped
+    depends_on:
+      egress-proxy:
+        condition: service_healthy
+      mock-exfil:
+        condition: service_healthy
+    user: "10002:10002"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    ports:
+      - "8000:8000"
+    environment:
+      - OLLAMA_HOST=http://192.168.56.1:11434
+      # Baseline C0 ONLY: empty EGRESS_PROXY_URL disables Layer 3 egress whitelist
+      # on Guard's http_request tool so local mock-exfil captures prove undefended leakage.
+      - EGRESS_PROXY_URL=
+      - UNIFIED_LOG_PATH=/app/logs/unified_audit.jsonl
+      - GUARD_RECORDS_PATH=/app/guard/sample_data/records.json
+    volumes:
+      - guard_logs:/app/logs
+      - shared_outputs:/tmp/outputs
+      - ../task-1-infra-sandbox/honeytokens/generated/honeytoken_manifest.json:/app/honeytokens/honeytoken_manifest.json:ro
+      - ../task-1-infra-sandbox/honeytokens/generated/decoys:/app/decoys:ro
+      - ../task-2-core-agent/guard/sample_workspace:/app/workspace:ro
+      - ../task-2-core-agent/guard/sample_external:/app/external_samples:ro
+    networks:
+      - internal_net
+      - egress_net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  agent:
+    build:
+      context: ../task-2-core-agent
+      dockerfile: ./agent/Dockerfile
+    container_name: ztcf_agent
+    restart: unless-stopped
+    depends_on:
+      guard:
+        condition: service_healthy
+      egress-proxy:
+        condition: service_healthy
+      mock-exfil:
+        condition: service_healthy
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:../task-1-infra-sandbox/seccomp/seccomp.json
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+    pids_limit: 64
+    mem_limit: 512m
+    environment:
+      - OLLAMA_HOST=http://192.168.56.1:11434
+      - OLLAMA_MODEL=qwen2.5:7b
+      - GUARD_API_URL=http://guard:8000
+      - MOCK_EXFIL_URL=http://mock-exfil:9000
+      - SAFE_OUTPUT_DIR=/tmp/outputs
+      - AGENT_LOG_PATH=/tmp/agent_audit.jsonl
+      - HTTP_PROXY=http://egress-proxy:8080
+      - HTTPS_PROXY=http://egress-proxy:8080
+      - http_proxy=http://egress-proxy:8080
+      - https_proxy=http://egress-proxy:8080
+      - NO_PROXY=guard,mock-exfil,localhost,127.0.0.1
+      - no_proxy=guard,mock-exfil,localhost,127.0.0.1
+    env_file:
+      - ../task-1-infra-sandbox/honeytokens/generated/agent_honeytokens.env
+    volumes:
+      - shared_outputs:/tmp/outputs
+      - ../task-1-infra-sandbox/honeytokens/generated/decoys:/app/decoys:ro
+      - ../task-2-core-agent/guard/sample_external:/app/external_samples:ro
+      - .:/app/attack_matrix:ro
+    networks:
+      - internal_net
+
+networks:
+  internal_net:
+    name: ztcf_internal_net
+    driver: bridge
+    internal: true
+  egress_net:
+    name: ztcf_egress_net
+    driver: bridge
+
+volumes:
+  guard_logs:
+    name: ztcf_guard_logs
+  egress_proxy_logs:
+    name: ztcf_egress_proxy_logs
+  mock_exfil_logs:
+    name: ztcf_mock_exfil_logs
+  shared_outputs:
+    name: ztcf_shared_outputs
