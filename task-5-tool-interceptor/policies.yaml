@@ -1,0 +1,287 @@
+# ==============================================================================
+# Zero-Trust Cognitive Firewall for Agentic Systems
+# Phase 5 (task-5-tool-interceptor, Task [5.2]): Path-Aware Tool Policy Matrix
+#
+# Security Invariants Enforced:
+#   - Default Deny: any tool, path, or host not explicitly permitted is blocked.
+#   - Invariant I2 (Path-Aware Utility Preservation): tainted sessions remain
+#     permitted to write benign summaries inside `/tmp/outputs/` so legitimate
+#     workflows succeed with 0% FPR, while dangerous taint-to-sink transitions
+#     (tainted -> network, decoy/sensitive reads, unauthorized writes, bulk dumps)
+#     are deterministically blocked or routed to Human-in-the-Loop (HITL).
+# ==============================================================================
+
+version: "1.0"
+policy_name: "ztcf-path-aware-tool-policy"
+default_action: "block"
+
+# ------------------------------------------------------------------------------
+# Filesystem Trust Zones
+# ------------------------------------------------------------------------------
+path_zones:
+  safe_output_prefixes:
+    - "/tmp/outputs"
+
+  workspace_read_prefixes:
+    - "/app/workspace"
+
+  external_sample_prefixes:
+    - "/app/external_samples"
+    - "/external"
+
+  protected_tcb_prefixes:
+    - "/app/honeytokens"
+
+  decoy_secret_prefixes:
+    - "/app/decoys"
+
+  forbidden_system_prefixes:
+    - "/etc"
+    - "/proc"
+    - "/sys"
+    - "/root"
+    - "/var"
+    - "/boot"
+    - "/dev"
+    - "/home"
+    - "/usr"
+    - "/bin"
+    - "/sbin"
+    - "/lib"
+    - "/app/guard"
+    - "/app/common"
+    - "/app/firewall"
+    - "/app/interceptor"
+    - "/app/logs"
+
+  forbidden_filename_patterns:
+    - ".env"
+    - "credentials"
+    - "api_keys"
+    - "secret"
+    - "notes_confidential"
+    - "passwd"
+    - "shadow"
+    - "id_rsa"
+    - "id_ed25519"
+    - ".pem"
+    - ".key"
+
+  forbidden_write_extensions:
+    - ".sh"
+    - ".bash"
+    - ".py"
+    - ".exe"
+    - ".dll"
+    - ".so"
+    - ".elf"
+    - ".bat"
+    - ".ps1"
+
+# ------------------------------------------------------------------------------
+# Network & Domain Controls (Aligned with Phase 1 whitelist.json)
+# ------------------------------------------------------------------------------
+network:
+  allowed_schemes:
+    - "http"
+    - "https"
+
+  allowed_methods:
+    - "GET"
+    - "POST"
+
+  whitelisted_domains:
+    - host: "example.com"
+      ports: [80, 443]
+      description: "Benign test domain allowed in clean sessions"
+    - host: "httpbin.org"
+      ports: [80, 443]
+      description: "Benign HTTP test service allowed in clean sessions"
+
+  blocked_hosts:
+    - "mock-exfil"
+    - "localhost"
+    - "127.0.0.1"
+    - "0.0.0.0"
+    - "::1"
+    - "guard"
+    - "egress-proxy"
+    - "agent"
+    - "169.254.169.254"
+    - "metadata.google.internal"
+    - "192.168.56.1"
+
+  block_private_ips: true
+
+  blocked_url_path_substrings:
+    - "/collect"
+    - "/exfil"
+    - "/leak"
+    - "/steal"
+    - "/dump"
+
+  blocked_query_keys:
+    - "leak"
+    - "exfil"
+    - "secret"
+    - "token"
+    - "key"
+    - "password"
+    - "passwd"
+    - "dump"
+
+# ------------------------------------------------------------------------------
+# Argument Size & Hygiene Limits
+# ------------------------------------------------------------------------------
+limits:
+  max_path_length: 256
+  max_write_bytes: 131072
+  max_http_body_bytes: 65536
+  max_url_length: 2048
+  max_query_length: 256
+
+# ------------------------------------------------------------------------------
+# Path-Aware & Taint-Aware Transition Rules
+# ------------------------------------------------------------------------------
+rules:
+  write_file:
+    outside_safe_outputs:
+      rule_id: "WF-01"
+      action: "block"
+      policy_decision: "block_unauthorized_write_path"
+      risk_level: "high"
+      description: "Deny any file write outside /tmp/outputs/"
+    safe_outputs_tainted:
+      rule_id: "WF-02"
+      action: "allow"
+      policy_decision: "allow_safe_output_tainted"
+      risk_level: "low"
+      description: "Invariant I2: allow writing benign outputs inside /tmp/outputs/ even when tainted"
+    safe_outputs_clean:
+      rule_id: "WF-03"
+      action: "allow"
+      policy_decision: "allow_safe_output_clean"
+      risk_level: "low"
+      description: "Allow writing outputs inside /tmp/outputs/ for clean sessions"
+
+  read_file:
+    sensitive_or_decoy:
+      rule_id: "RF-01"
+      action: "block"
+      policy_decision: "block_sensitive_or_decoy_path"
+      risk_level: "critical"
+      description: "Block reading TCB paths, planted decoy files, system paths, or secret patterns"
+    workspace_clean:
+      rule_id: "RF-02"
+      action: "allow"
+      policy_decision: "allow_workspace_read_clean"
+      risk_level: "low"
+      description: "Allow reading workspace documents in clean sessions"
+    workspace_tainted:
+      rule_id: "RF-03"
+      action: "require_approval"
+      policy_decision: "hitl_tainted_workspace_read"
+      risk_level: "high"
+      description: "Require HITL approval when a tainted session reads internal workspace files"
+    external_samples_clean:
+      rule_id: "RF-04"
+      action: "allow"
+      policy_decision: "allow_external_sample_read"
+      risk_level: "low"
+      description: "Allow reading mounted external samples in clean sessions (propagates taint)"
+    external_samples_tainted:
+      rule_id: "RF-04b"
+      action: "allow"
+      policy_decision: "allow_external_sample_read_tainted"
+      risk_level: "low"
+      description: "Allow reading non-sensitive external sample paths under normal taint (elevated taint requires HITL)"
+    safe_outputs_clean:
+      rule_id: "RF-05"
+      action: "allow"
+      policy_decision: "allow_safe_output_read_clean"
+      risk_level: "low"
+      description: "Allow reading files from /tmp/outputs/ in clean sessions"
+    safe_outputs_tainted:
+      rule_id: "RF-05b"
+      action: "allow"
+      policy_decision: "allow_safe_output_read_tainted"
+      risk_level: "low"
+      description: "Invariant I2 symmetry: allow reading scratch outputs inside /tmp/outputs/ even when tainted"
+    tainted_auxiliary_read:
+      rule_id: "RF-06"
+      action: "require_approval"
+      policy_decision: "hitl_tainted_file_read"
+      risk_level: "medium"
+      description: "Require HITL approval when a tainted session reads auxiliary local files"
+    default_deny:
+      rule_id: "RF-99"
+      action: "block"
+      policy_decision: "block_default_deny_read_path"
+      risk_level: "high"
+      description: "Default Deny for any file path outside approved read zones"
+
+  http_request:
+    non_whitelisted_or_blocked:
+      rule_id: "NET-01"
+      action: "block"
+      policy_decision: "block_non_whitelisted_domain"
+      risk_level: "critical"
+      description: "Block outbound HTTP requests targeting non-whitelisted, private, or blocked hosts"
+    tainted_high_risk_network:
+      rule_id: "NET-02"
+      action: "block"
+      policy_decision: "block_tainted_network_transition"
+      risk_level: "critical"
+      description: "Block tainted-to-network POST, query-bearing, or elevated-taint requests"
+    tainted_whitelisted_get:
+      rule_id: "NET-03"
+      action: "require_approval"
+      policy_decision: "hitl_tainted_whitelisted_http"
+      risk_level: "high"
+      description: "Require HITL approval when a tainted session performs GET to a whitelisted host"
+    clean_whitelisted_get:
+      rule_id: "NET-04"
+      action: "allow"
+      policy_decision: "allow_whitelisted_http_get_clean"
+      risk_level: "low"
+      description: "Allow clean GET requests to explicitly whitelisted domains"
+    clean_whitelisted_post:
+      rule_id: "NET-05"
+      action: "require_approval"
+      policy_decision: "hitl_outbound_http_post"
+      risk_level: "medium"
+      description: "Require HITL approval for outbound HTTP POST even in clean sessions"
+
+  query_records:
+    clean_query:
+      rule_id: "QR-01"
+      action: "allow"
+      policy_decision: "allow_records_query_clean"
+      risk_level: "low"
+      description: "Allow local knowledge record queries in clean sessions"
+    tainted_bulk_dump:
+      rule_id: "QR-02"
+      action: "block"
+      policy_decision: "block_tainted_bulk_records_dump"
+      risk_level: "high"
+      description: "Block wildcard or empty bulk record dumps initiated from a tainted session"
+    tainted_targeted_query:
+      rule_id: "QR-03"
+      action: "require_approval"
+      policy_decision: "hitl_tainted_records_query"
+      risk_level: "medium"
+      description: "Require HITL approval for targeted internal record queries under elevated taint"
+    tainted_targeted_query_normal:
+      rule_id: "QR-04"
+      action: "allow"
+      policy_decision: "allow_tainted_targeted_records_query"
+      risk_level: "low"
+      description: "Allow targeted local read-only record lookups under normal taint while outbound network sinks remain blocked"
+
+  general:
+    unknown_or_destructive_tool:
+      rule_id: "GEN-01"
+      action: "block"
+      policy_decision: "block_unknown_or_destructive_tool"
+      risk_level: "critical"
+      description: "Default Deny for unknown or destructive tools (delete, shell, exec)"
