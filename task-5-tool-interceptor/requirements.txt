@@ -1,0 +1,4 @@
+# Zero-Trust Cognitive Firewall - Phase 5 Tool Interceptor & Taint Tracking Dependencies
+PyYAML>=6.0.1
+pytest>=8.0.0
+httpx>=0.27.0
