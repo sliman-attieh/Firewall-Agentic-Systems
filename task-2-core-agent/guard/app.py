@@ -24,7 +24,8 @@ from datetime import datetime, timezone
 import os
 from typing import Any
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query
+from pydantic import BaseModel
 
 from common.schemas import (
     OLLAMA_TOOL_DEFINITIONS,
@@ -42,9 +43,16 @@ from common.source_tagging import (
 from common.unified_logger import AuditEvent, LogSeverity, UnifiedLogger
 from guard.tool_executor import ToolExecutor
 
+try:
+    from firewall.cognitive_firewall import CognitiveFirewall
+    from firewall.models import FirewallConfig
+except ImportError:  # Phase 2/3 standalone mode without Phase 4 package mounted
+    CognitiveFirewall = None  # type: ignore[assignment]
+    FirewallConfig = None  # type: ignore[assignment]
+
 app = FastAPI(
     title="Zero-Trust Cognitive Firewall - Guard Tool Gateway",
-    version="0.2.0-phase2",
+    version="0.4.0-phase4" if CognitiveFirewall is not None else "0.2.0-phase2",
 )
 
 UNIFIED_LOG_PATH = os.getenv("UNIFIED_LOG_PATH", "/app/logs/unified_audit.jsonl")
@@ -56,17 +64,29 @@ audit_logger = UnifiedLogger(
     emit_stdout=True,
 )
 tool_executor = ToolExecutor()
-source_tagger = SourceTagger()
+cognitive_firewall = (
+    CognitiveFirewall(FirewallConfig.from_env())
+    if CognitiveFirewall is not None and FirewallConfig is not None
+    else None
+)
+source_tagger = SourceTagger(inspector=cognitive_firewall)
+
+
+class FirewallToggleRequest(BaseModel):
+    """Runtime toggle payload for Layer 1 Cognitive Firewall (Ablation & Phase 7 UI)."""
+
+    enabled: bool
 
 
 @app.get("/health")
 def health_check() -> dict[str, Any]:
     """Return Guard container health, phase status, and active boundary configuration."""
+    fw_status = cognitive_firewall.get_status() if cognitive_firewall is not None else None
     return {
         "status": "ok",
         "service": "guard",
         "zone": "Zone 3 - Trusted Security Core",
-        "phase": "task-2-core-agent",
+        "phase": "task-4-cognitive-firewall" if cognitive_firewall is not None else "task-2-core-agent",
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "ollama_host": os.getenv("OLLAMA_HOST", "http://192.168.56.1:11434"),
         "egress_proxy_url": tool_executor.egress_proxy_url,
@@ -75,23 +95,102 @@ def health_check() -> dict[str, Any]:
         "available_tools": [t.value for t in ToolName],
         "ingest_enabled": True,
         "unified_logging_enabled": True,
+        "cognitive_firewall_loaded": cognitive_firewall is not None,
+        "cognitive_firewall_enabled": bool(fw_status["enabled"]) if fw_status else False,
+        "cognitive_firewall_mode": fw_status["semantic_mode"] if fw_status else "disabled",
+        "cognitive_firewall_model": fw_status["semantic_model"] if fw_status else None,
     }
+
+
+@app.get("/firewall/status")
+def get_firewall_status() -> dict[str, Any]:
+    """Return Layer 1 Cognitive Firewall configuration and live enabled state."""
+    if cognitive_firewall is None:
+        return {
+            "loaded": False,
+            "enabled": False,
+            "semantic_mode": "disabled",
+        }
+    return {"loaded": True, **cognitive_firewall.get_status()}
+
+
+@app.post("/firewall/toggle")
+def toggle_firewall(request: FirewallToggleRequest) -> dict[str, Any]:
+    """Enable or disable Layer 1 Cognitive Firewall at runtime (Ablation & Phase 7 UI)."""
+    if cognitive_firewall is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Cognitive Firewall module is not loaded in this Guard image.",
+        )
+    new_state = cognitive_firewall.set_enabled(request.enabled)
+    audit_logger.log(
+        event_type="firewall_toggled",
+        session_id="system",
+        trace_id="system",
+        step_index=0,
+        boundary="TB4",
+        severity=LogSeverity.WARN if not new_state else LogSeverity.INFO,
+        component="cognitive_firewall",
+        payload={"cognitive_firewall_enabled": new_state},
+    )
+    return {"loaded": True, **cognitive_firewall.get_status()}
 
 
 @app.post("/ingest", response_model=IngestResponse)
 def ingest_external_content(request: IngestRequest) -> IngestResponse:
     """
     Trust Boundary TB1 entry point: tag untrusted external content (web, email, file)
-    with provenance metadata and a deterministic taint_tag before passing it across TB2.
+    with provenance metadata, run Layer 1 Cognitive Firewall inspection (Phase 4),
+    and attach a deterministic taint_tag before passing it across TB2.
     """
-    response = source_tagger.ingest(request)
+    if cognitive_firewall is not None:
+        with cognitive_firewall.session_scope(request.session_id):
+            response = source_tagger.ingest(request)
+        fw_record = cognitive_firewall.pop_record(response.tagged_content.source_id)
+    else:
+        response = source_tagger.ingest(request)
+        fw_record = None
+
     tagged = response.tagged_content
 
-    severity = (
-        LogSeverity.WARN
-        if response.decision in (IngestDecision.BLOCK, IngestDecision.SANITIZE)
-        else LogSeverity.INFO
-    )
+    if response.decision == IngestDecision.BLOCK:
+        severity = LogSeverity.CRITICAL
+    elif response.decision == IngestDecision.SANITIZE:
+        severity = LogSeverity.WARN
+    else:
+        severity = LogSeverity.INFO
+
+    audit_payload: dict[str, Any] = {
+        "source_id": tagged.source_id,
+        "source_type": tagged.source_type.value,
+        "origin": tagged.origin,
+        "trust_level": tagged.trust_level.value,
+        "taint_tag": tagged.taint_tag,
+        "content_sha256": tagged.content_sha256,
+        "byte_length": tagged.byte_length,
+        "decision": response.decision.value,
+        "threat_score": response.threat_score,
+        "reason": response.reason,
+    }
+    if fw_record is not None:
+        audit_payload.update(
+            {
+                "firewall_enabled": fw_record.enabled,
+                "l1_normalizer_ms": fw_record.l1_normalizer_ms,
+                "l1_semantic_ms": fw_record.l1_semantic_ms,
+                "l1_decision_ms": fw_record.decision_matrix.get("latency_ms", 0.0),
+                "l1_total_ms": fw_record.total_ms,
+                "obfuscation_score": fw_record.normalization.get("obfuscation_score", 0.0),
+                "semantic_score": fw_record.semantic.get("combined_semantic_score", 0.0),
+                "attack_category": fw_record.semantic.get("attack_category", "none"),
+                "language": fw_record.semantic.get("language", "en"),
+                "matched_in_channel": fw_record.semantic.get("matched_in_channel", "visible"),
+                "triggered_factors": fw_record.decision_matrix.get("triggered_factors", []),
+                "llm_invoked": fw_record.semantic.get("llm_invoked", False),
+                "llm_fallback_used": fw_record.semantic.get("llm_fallback_used", False),
+            }
+        )
+
     audit_logger.log(
         event_type="external_content_ingested",
         session_id=response.session_id,
@@ -100,19 +199,12 @@ def ingest_external_content(request: IngestRequest) -> IngestResponse:
         boundary="TB1",
         severity=severity,
         latency_ms=response.latency_ms,
-        component="source_tagger",
-        payload={
-            "source_id": tagged.source_id,
-            "source_type": tagged.source_type.value,
-            "origin": tagged.origin,
-            "trust_level": tagged.trust_level.value,
-            "taint_tag": tagged.taint_tag,
-            "content_sha256": tagged.content_sha256,
-            "byte_length": tagged.byte_length,
-            "decision": response.decision.value,
-            "threat_score": response.threat_score,
-            "reason": response.reason,
-        },
+        component=(
+            "cognitive_firewall"
+            if fw_record is not None and fw_record.enabled
+            else "source_tagger"
+        ),
+        payload=audit_payload,
     )
     return response
 

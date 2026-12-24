@@ -1,0 +1,4 @@
+# Zero-Trust Cognitive Firewall - Phase 4 Cognitive Firewall Dependencies
+beautifulsoup4>=4.12.0
+requests>=2.31.0
+pytest>=8.0.0
