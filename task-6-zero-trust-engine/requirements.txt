@@ -1,0 +1,4 @@
+# Phase 6 (task-6-zero-trust-engine) dependencies
+# Core Zero-Trust Engine (TTL Manager, Leak Inspector, Egress Guard, Anomaly Tracker)
+# relies exclusively on Python 3.11 standard library (asyncio, re, json, base64, threading).
+pytest>=8.0.0
