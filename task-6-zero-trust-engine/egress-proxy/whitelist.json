@@ -1,0 +1,27 @@
+{
+  "default_policy": "deny",
+  "boundary": "TB5",
+  "allowed_targets": [
+    {
+      "host": "192.168.56.1",
+      "ports": [11434],
+      "role": "trusted_llm_backend",
+      "exempt_leak_inspection": true,
+      "description": "Windows Host Ollama LLM Inference Engine (TB4 - internal model inference only)"
+    },
+    {
+      "host": "example.com",
+      "ports": [80, 443],
+      "role": "external_whitelisted",
+      "exempt_leak_inspection": false,
+      "description": "Benign test domain (strictly inspected for Honeytoken leaks)"
+    },
+    {
+      "host": "httpbin.org",
+      "ports": [80, 443],
+      "role": "external_whitelisted",
+      "exempt_leak_inspection": false,
+      "description": "Benign HTTP test service (strictly inspected for Honeytoken leaks)"
+    }
+  ]
+}
