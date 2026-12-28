@@ -1,0 +1,23 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Environment variables
+.env
+.env.*
+
+# Logs & temporary files
+*.log
+*.tmp
+*.bak
+*.swp
+
+# OS / Editor metadata
+.DS_Store
+Thumbs.db
